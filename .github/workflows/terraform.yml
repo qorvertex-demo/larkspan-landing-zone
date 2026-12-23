@@ -1,0 +1,39 @@
+# Plan on a pull request, apply on main, from the management account. The job
+# assumes larkspan-landing-zone through GitHub's OIDC provider.
+name: terraform
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    environment: management
+    concurrency: terraform-landing-zone
+    strategy:
+      max-parallel: 1
+      matrix:
+        dir: [organization, identity]
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::111111111111:role/larkspan-landing-zone
+          aws-region: us-west-2
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform init -input=false
+      - run: terraform plan -input=false -out=tfplan
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: terraform apply -input=false tfplan
